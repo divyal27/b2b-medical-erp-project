@@ -9,7 +9,7 @@ metadata:
     app.kubernetes.io/part-of: med-erp
     version: "1.0.0"
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: user-service
@@ -32,8 +32,8 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: user-service
-          image: YOUR_ECR_REGISTRY/user-service:latest
-          imagePullPolicy: Always
+          image: med-erp/user-service:local
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8081
               protocol: TCP
@@ -65,11 +65,11 @@ spec:
                   key: CORS_ALLOWED_ORIGINS
           resources:
             requests:
-              cpu: "250m"
-              memory: "512Mi"
+              cpu: "150m"
+              memory: "384Mi"
             limits:
               cpu: "500m"
-              memory: "1Gi"
+              memory: "768Mi"
           readinessProbe:
             httpGet:
               path: /api/v1/actuator/health/readiness

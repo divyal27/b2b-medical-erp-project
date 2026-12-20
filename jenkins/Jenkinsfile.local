@@ -1,0 +1,172 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Jenkins Pipeline — Local / No-AWS Full-Stack CI/CD
+// Runs on a local Jenkins instance (Docker socket mounted) deploying to
+// Minikube, kind, or Docker Desktop Kubernetes without AWS credentials.
+//
+// Optional Parameters:
+//   CLUSTER_TYPE — minikube | kind | docker-desktop
+//   IMAGE_TAG    — defaults to short git commit or 'local'
+// ─────────────────────────────────────────────────────────────────────────────
+
+pipeline {
+    agent any
+
+    parameters {
+        choice(
+            name: 'CLUSTER_TYPE',
+            choices: ['minikube', 'kind', 'docker-desktop'],
+            description: 'Local Kubernetes cluster target'
+        )
+        string(
+            name: 'KIND_CLUSTER_NAME',
+            defaultValue: 'med-erp',
+            description: 'Cluster name when CLUSTER_TYPE is kind'
+        )
+    }
+
+    environment {
+        K8S_NAMESPACE = 'med-erp'
+        IMAGE_PREFIX  = 'med-erp'
+        IMAGE_TAG     = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(8) : 'local'}"
+    }
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        timeout(time: 45, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build & Test Backend') {
+            parallel {
+                stage('user-service') {
+                    steps {
+                        sh '''
+                          docker run --rm -v "$PWD/user-service:/app" -w /app \
+                            maven:3.9-eclipse-temurin-17-alpine mvn clean test -B -q
+                        '''
+                    }
+                }
+                stage('product-service') {
+                    steps {
+                        sh '''
+                          docker run --rm -v "$PWD/product-service:/app" -w /app \
+                            maven:3.9-eclipse-temurin-17-alpine mvn clean test -B -q
+                        '''
+                    }
+                }
+                stage('order-service') {
+                    steps {
+                        sh '''
+                          docker run --rm -v "$PWD/order-service:/app" -w /app \
+                            maven:3.9-eclipse-temurin-17-alpine mvn clean test -B -q
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Lint & Build Frontend') {
+            steps {
+                sh '''
+                  docker run --rm -v "$PWD/frontend:/app" -w /app \
+                    node:20-alpine sh -c "npm ci --prefer-offline && npm run lint && npm run build"
+                '''
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                script {
+                    ['user-service', 'product-service', 'order-service', 'frontend'].each { svc ->
+                        sh """
+                            docker build -t ${IMAGE_PREFIX}/${svc}:${IMAGE_TAG} -t ${IMAGE_PREFIX}/${svc}:local ${svc}/
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Trivy Security Scan') {
+            steps {
+                script {
+                    ['user-service', 'product-service', 'order-service', 'frontend'].each { svc ->
+                        sh """
+                            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                              aquasec/trivy:latest image \
+                              --severity HIGH,CRITICAL \
+                              --exit-code 0 \
+                              --no-progress \
+                              ${IMAGE_PREFIX}/${svc}:${IMAGE_TAG}
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Load Images to Local K8s') {
+            steps {
+                script {
+                    if (params.CLUSTER_TYPE == 'minikube') {
+                        ['user-service', 'product-service', 'order-service', 'frontend'].each { svc ->
+                            sh "minikube image load ${IMAGE_PREFIX}/${svc}:${IMAGE_TAG}"
+                        }
+                    } else if (params.CLUSTER_TYPE == 'kind') {
+                        sh """
+                            kind load docker-image \
+                              ${IMAGE_PREFIX}/user-service:${IMAGE_TAG} \
+                              ${IMAGE_PREFIX}/product-service:${IMAGE_TAG} \
+                              ${IMAGE_PREFIX}/order-service:${IMAGE_TAG} \
+                              ${IMAGE_PREFIX}/frontend:${IMAGE_TAG} \
+                              --name ${params.KIND_CLUSTER_NAME}
+                        """
+                    } else {
+                        echo "docker-desktop shares host Docker images directly."
+                    }
+                }
+            }
+        }
+
+        stage('Deploy to Local Kubernetes') {
+            steps {
+                sh '''
+                    kubectl apply -f k8s/namespace/
+                    kubectl apply -f k8s/configmaps/
+                    kubectl apply -f k8s/secrets/
+                    kubectl apply -f k8s/deployments/
+                    kubectl apply -f k8s/services/
+                    kubectl apply -f k8s/ingress/
+                '''
+
+                script {
+                    ['user-service', 'product-service', 'order-service', 'frontend'].each { svc ->
+                        sh """
+                            kubectl set image deployment/${svc} \
+                              ${svc}=${IMAGE_PREFIX}/${svc}:${IMAGE_TAG} \
+                              -n ${K8S_NAMESPACE}
+                        """
+                    }
+                    ['mongodb', 'user-service', 'product-service', 'order-service', 'frontend'].each { svc ->
+                        sh "kubectl rollout status deployment/${svc} -n ${K8S_NAMESPACE} --timeout=5m"
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Local K8s deploy succeeded! Tag: ${IMAGE_TAG}"
+        }
+        failure {
+            echo "Local pipeline failed. Inspect logs above."
+        }
+    }
+}

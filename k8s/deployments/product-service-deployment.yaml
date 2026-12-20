@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/name: product-service
     app.kubernetes.io/part-of: med-erp
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: product-service
@@ -30,8 +30,8 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: product-service
-          image: YOUR_ECR_REGISTRY/product-service:latest
-          imagePullPolicy: Always
+          image: med-erp/product-service:local
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8082
           env:
@@ -57,11 +57,11 @@ spec:
                   key: LOW_STOCK_THRESHOLD
           resources:
             requests:
-              cpu: "250m"
-              memory: "512Mi"
+              cpu: "150m"
+              memory: "384Mi"
             limits:
               cpu: "500m"
-              memory: "1Gi"
+              memory: "768Mi"
           readinessProbe:
             httpGet:
               path: /api/v1/actuator/health/readiness

@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars and adjust for your local cluster:
+#   Minikube:       kube_context = "minikube", install_ingress_nginx = false (if using `minikube addons enable ingress`)
+#   kind:           kube_context = "kind-med-erp", ingress_service_type = "NodePort"
+#   Docker Desktop: kube_context = "docker-desktop"
+
+kube_context          = ""
+image_prefix          = "med-erp"
+image_tag             = "local"
+backend_replicas      = 1
+install_ingress_nginx = true
+ingress_service_type  = "NodePort"

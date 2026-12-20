@@ -1,43 +1,17 @@
-# AWS ALB Ingress Controller — routes external traffic to microservices
-# Prerequisites:
-#   - AWS Load Balancer Controller installed on EKS
-#   - ACM certificate ARN for your domain
-#   - Route53 hosted zone configured
+# NGINX Ingress Controller — routes external/local traffic to frontend & microservices
+# Works on Minikube (`minikube addons enable ingress`), kind, and Docker Desktop Kubernetes.
+# Hostless rule matches http://localhost or any local host without editing /etc/hosts.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: med-erp-ingress
   namespace: med-erp
   annotations:
-    # ALB annotations
-    kubernetes.io/ingress.class: alb
-    alb.ingress.kubernetes.io/scheme: internet-facing
-    alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/load-balancer-name: med-erp-alb
-
-    # HTTPS
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
-    alb.ingress.kubernetes.io/ssl-redirect: "443"
-    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:ACCOUNT_ID:certificate/CERT_ID
-
-    # Health checks
-    alb.ingress.kubernetes.io/healthcheck-path: /api/v1/actuator/health
-    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "30"
-    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
-    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
-
-    # WAF (optional)
-    # alb.ingress.kubernetes.io/wafv2-acl-arn: arn:aws:wafv2:...
-
-    # Security groups
-    alb.ingress.kubernetes.io/security-groups: sg-XXXXXXXXXX
-
-    # Tags
-    alb.ingress.kubernetes.io/tags: "Environment=production,Project=med-erp"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
 spec:
+  ingressClassName: nginx
   rules:
-    - host: api.med-erp.yourdomain.com
-      http:
+    - http:
         paths:
           - path: /api/v1/auth
             pathType: Prefix
@@ -74,3 +48,10 @@ spec:
                 name: order-service
                 port:
                   number: 8083
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

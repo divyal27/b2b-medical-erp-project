@@ -126,10 +126,6 @@ services:
     restart: unless-stopped
     ports:
       - "3000:80"
-    environment:
-      VITE_USER_SERVICE_URL: http://user-service:8081/api/v1
-      VITE_PRODUCT_SERVICE_URL: http://product-service:8082/api/v1
-      VITE_ORDER_SERVICE_URL: http://order-service:8083/api/v1
     depends_on:
       - user-service
       - product-service

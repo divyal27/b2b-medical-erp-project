@@ -82,6 +82,9 @@ See [MANUAL_DEPLOYMENT.md](docs/MANUAL_DEPLOYMENT.md)
 ### Docker Compose
 See [DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md)
 
+### Local Kubernetes (Minikube / kind / Docker Desktop — No AWS)
+See [LOCAL_K8S_DEPLOYMENT.md](docs/LOCAL_K8S_DEPLOYMENT.md)
+
 ### Kubernetes / EKS
 See [KUBERNETES_DEPLOYMENT.md](docs/KUBERNETES_DEPLOYMENT.md)
 

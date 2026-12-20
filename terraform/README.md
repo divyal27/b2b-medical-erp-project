@@ -11,8 +11,19 @@ terraform/
 │   ├── s3-cloudfront/  # Frontend static hosting + CDN
 │   └── route53/        # DNS records
 └── env/
+    ├── local/          # Local Kubernetes (Minikube / kind / Docker Desktop — No AWS)
     ├── dev/            # Development environment (Spot nodes)
     └── prod/           # Production environment (ON_DEMAND nodes)
+```
+
+## Deploy Local (No AWS Account Required)
+
+```bash
+cd terraform/env/local
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform plan
+terraform apply
 ```
 
 ## Bootstrap (first time only)
